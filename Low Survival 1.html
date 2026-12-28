@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Low Survival 1</title>
+<meta name="claude:search" content="A small VR and desktop horror game set in a dark flooded station. Collect three fuses, freeze three monsters with your flashlight, and escape through the door. Arm-push movement in VR.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{margin:0;height:100%;overflow:hidden;background:#07151c;color:#dfeee8;font:16px/1.4 system-ui,sans-serif}
+canvas{display:block;touch-action:none}
+#ui{position:fixed;left:0;right:0;top:0;padding:calc(12px + env(safe-area-inset-top,0px)) 14px;pointer-events:none;text-shadow:0 1px 3px #000}
+button{pointer-events:auto;font:inherit;padding:8px 14px;background:#ff6a2b;color:#07151c;border:0;border-radius:4px;margin-right:6px}
+</style>
+</head>
+<body>
+<div id="ui"><b>Low Survival 1</b><div id="msg"></div>
+<div>Desktop: WASD or arrows to move, drag to look. Light freezes it.<br>VR: push off floor, walls and crates. Grip grabs the camera, X records, Y takes a photo, A flips it, B changes map. Right stick turns.</div>
+<p><button id="vr">Enter VR</button><button id="again">Restart</button><button id="rec">Record / stop (R)</button><button id="flip">Flip camera (C)</button><button id="pic">Take photo (P)</button> <a id="save" hidden style="pointer-events:auto;color:#b6f36a">Save video</a> <a id="savepic" hidden style="pointer-events:auto;color:#b6f36a">Save photo</a><br><img id="thumb" hidden width="160" alt="Your latest photo"><br><button id="host">Host a room</button><input id="code" maxlength="5" placeholder="Room code" style="pointer-events:auto;width:8em;font:inherit"> <button id="join">Join room</button> <b id="room"></b><br><button id="m0">Flooded Base</button><button id="m1">Night Jungle</button><button id="m2">Frozen Cave</button></p></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script>
+const $=id=>document.getElementById(id), V=THREE.Vector3;
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x07151c);
+scene.fog=new THREE.Fog(0x07151c,3,16);
+const cam=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.05,50);
+const rig=new THREE.Group(); rig.add(cam); scene.add(rig);
+const ren=new THREE.WebGLRenderer({antialias:true});
+ren.setSize(innerWidth,innerHeight); ren.xr.enabled=true; document.body.appendChild(ren.domElement);
+onresize=()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight)};
+
+const mat=(c,e=0)=>new THREE.MeshLambertMaterial({color:c,emissive:e});
+function box(w,h,d,m,x,y,z,p=scene){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);p.add(o);return o}
+scene.add(new THREE.HemisphereLight(0x5a8f94,0x101820,.35));
+const floorM=mat(0x24565a),wallM=mat(0x1d4348);
+box(14,.2,14,floorM,0,-.1,0);
+for(const s of [-7,7]){box(.2,4,14,wallM,s,2,0);box(14,4,.2,wallM,0,2,s)}
+const vel=new V(),maps=[
+ {name:'Flooded Base',sky:0x07151c,floor:0x24565a,wall:0x1d4348,thing:0x39555a,at:[[-3,-2],[3,1],[-1,3],[2,-4],[-5,2]]},
+ {name:'Night Jungle',sky:0x0b1a0e,floor:0x2f4a22,wall:0x1c3318,thing:0x6b4a2b,at:[[-4,-3],[-2,0],[0,-2],[3,-1],[4,3],[-3,4],[1,2]]},
+ {name:'Frozen Cave',sky:0x14203a,floor:0xa9c8d8,wall:0x45628a,thing:0x8fd0e8,at:[[-4,0],[4,0],[0,-3],[-2,-4],[2,3],[-4,4]]}];
+let crates=[],map=0;const props=new THREE.Group();scene.add(props);
+function build(i){map=i;const m=maps[i];crates=m.at;scene.background.set(m.sky);scene.fog.color.set(m.sky);
+ floorM.color.set(m.floor);wallM.color.set(m.wall);props.clear();const t=mat(m.thing);
+ for(const [x,z] of crates){
+  if(i===0)box(1.2,1.4,1.2,t,x,.7,z,props);
+  else{const o=new THREE.Mesh(new THREE.CylinderGeometry(i===1?.45:.2,.7,1.5,i===1?10:5),t);o.position.set(x,.75,z);props.add(o);
+   if(i===1){const top=new THREE.Mesh(new THREE.SphereGeometry(.7,8,6),mat(0x2f6b2a));top.position.set(x,3,z);props.add(top);box(.2,1.6,.2,t,x,2,z,props)}}}}
+const door=box(1.6,2.6,.15,mat(0xff6a2b,0x331000),0,1.3,-6.85);
+const fuses=[[-5.5,-5],[5.5,-2],[4,5.5]].map(([x,z])=>box(.2,.4,.2,mat(0xb6f36a,0x6a9a30),x,.8,z));
+
+const monster=new THREE.Group(); scene.add(monster);
+box(.8,1.5,.5,mat(0x0c1013),0,.9,0,monster);
+box(.55,.4,.5,mat(0x0c1013),0,1.85,0,monster);
+for(const x of [-.13,.13]) box(.09,.05,.02,new THREE.MeshBasicMaterial({color:0xff3322,fog:false}),x,1.9,.26,monster);
+
+// angler: floating fanged orb with a lure
+const angler=new THREE.Group();scene.add(angler);
+function ball(r,m,x,y,z,g){const o=new THREE.Mesh(new THREE.SphereGeometry(r,12,8),m);o.position.set(x,y,z);g.add(o);return o}
+ball(.55,mat(0x14343a),0,1.4,0,angler);
+for(let i=-3;i<4;i++)box(.05,.18,.05,mat(0xdde8d0,0x333a30),i*.11,1.25,.52,angler);
+for(const x of [-.2,.2])ball(.08,new THREE.MeshBasicMaterial({color:0xb6f36a}),x,1.6,.48,angler);
+box(.03,.03,.6,mat(0x14343a),0,2.05,.3,angler);ball(.09,new THREE.MeshBasicMaterial({color:0xffdd55}),0,2.05,.65,angler);
+// crawler: low, many-legged
+const crawler=new THREE.Group();scene.add(crawler);
+ball(.4,mat(0x3a1418),0,.5,0,crawler);
+for(const sx of [-1,1])for(let i=-1;i<2;i++){const l=box(.7,.07,.07,mat(0x3a1418),sx*.6,.35,i*.28,crawler);l.rotation.z=-sx*.6}
+for(const x of [-.18,-.06,.06,.18])ball(.04,new THREE.MeshBasicMaterial({color:0xff8822}),x,.62,.38,crawler);
+const foes=[[monster,.55,-5,0,-5,1.4],[angler,.4,5,0,-5,1.4],[crawler,.7,6,0,3,.5]];
+const spot=new THREE.SpotLight(0xfff0d0,1.6,14,.42,.5);
+const hands=[0,1].map(i=>{const c=ren.xr.getController(i);box(.08,.06,.12,mat(0xff6a2b,0x401500),0,0,0,c);rig.add(c);
+ c.addEventListener('connected',e=>{c.userData={src:e.data,side:e.data.handedness,last:null};if(c.userData.side!=='left')aim(c)});
+ c.addEventListener('selectstart',()=>{if(over)reset()});return c});
+function aim(p){p.add(spot);spot.position.set(0,0,0);p.add(spot.target);spot.target.position.set(0,0,-1)}
+
+// in-world status sign, readable in the headset
+const cv=document.createElement('canvas');cv.width=1024;cv.height=128;
+const tex=new THREE.CanvasTexture(cv);
+const sign=new THREE.Mesh(new THREE.PlaneGeometry(4,.5),new THREE.MeshBasicMaterial({map:tex,fog:false}));
+sign.position.set(0,3.2,-6.8);scene.add(sign);
+function say(t){$('msg').textContent=t;const g=cv.getContext('2d');g.fillStyle='#07151c';g.fillRect(0,0,1024,128);
+ g.fillStyle='#b6f36a';g.font='bold 46px sans-serif';g.textAlign='center';g.fillText(t,512,80,1000);tex.needsUpdate=true}
+
+let got,over,grace,yaw=0,pitch=0,turned=false;
+function choose(i){if(guest)return;build(i);reset()}
+function reset(){if(guest)return;round++;got=0;over=false;grace=4;yaw=pitch=0;rig.position.set(0,0,5);vel.set(0,0,0);rig.rotation.y=0;foes.forEach(([m,,x,y,z])=>m.position.set(x,y,z));
+ fuses.forEach(f=>f.visible=true);say(maps[map].name+': find 3 fuses, then the orange door.')}
+$('again').onclick=reset;
+
+let ac,beat=0;
+function thump(v){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=52;g.gain.setValueAtTime(v,ac.currentTime);
+ g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.18);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.2)}
+const sound=()=>{try{ac=ac||new AudioContext();ac.resume()}catch(e){}};
+
+const keys={};
+onkeydown=e=>{if(e.target.tagName==='INPUT')return;keys[e.code]=1;sound();if(!e.repeat){if(e.code==='KeyR')record();if(e.code==='KeyC')flip();if(e.code==='KeyP')photo();if(/Digit[123]/.test(e.code))choose(+e.code[5]-1)}};onkeyup=e=>keys[e.code]=0;
+const el=ren.domElement;let drag;
+el.onpointerdown=e=>{drag=[e.clientX,e.clientY];sound()};onpointerup=()=>drag=null;
+onpointermove=e=>{if(!drag||ren.xr.isPresenting)return;yaw-=(e.clientX-drag[0])*.005;
+ pitch=Math.max(-1.2,Math.min(1.2,pitch-(e.clientY-drag[1])*.005));drag=[e.clientX,e.clientY]};
+
+$('vr').onclick=async()=>{sound();try{const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});
+ reset();cam.position.set(0,0,0);cam.rotation.set(0,0,0);await ren.xr.setSession(s);
+ s.addEventListener('end',()=>{aim(cam)})}catch(e){say('VR is not available here. Open this file over HTTPS in your headset.')}};
+
+const film=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});film.setSize(640,360,false);
+const lens=new THREE.PerspectiveCamera(70,16/9,.05,50),prop=new THREE.Group();scene.add(prop);
+box(.3,.2,.1,mat(0x222a30,0x10181c),0,0,0,prop);
+const shot=new THREE.CanvasTexture(film.domElement);
+const screen=new THREE.Mesh(new THREE.PlaneGeometry(.28,.158),new THREE.MeshBasicMaterial({map:shot,fog:false}));screen.position.z=.052;prop.add(screen);
+const lamp=box(.04,.04,.02,new THREE.MeshBasicMaterial({color:0x444444}),.12,.13,0,prop);
+let rec=null,selfie=false,held=null;
+function flip(){selfie=!selfie}
+function record(){
+ if(rec){rec.stop();rec=null;lamp.material.color.set(0x444444);return}
+ try{const parts=[],r=new MediaRecorder(film.domElement.captureStream(30));
+  r.ondataavailable=e=>parts.push(e.data);
+  r.onstop=()=>{const a=$('save'),type=r.mimeType||'video/webm';a.href=URL.createObjectURL(new Blob(parts,{type}));
+   a.download='low-survival-1.'+(type.includes('mp4')?'mp4':'webm');a.hidden=false};
+  r.start();rec=r;lamp.material.color.set(0xff2222)}catch(e){say('This browser cannot record video.')}}
+$('rec').onclick=record;$('flip').onclick=flip;
+for(const h of hands){
+ h.addEventListener('squeezestart',()=>{h.getWorldPosition(p);if(p.distanceTo(prop.position)<.45)held=h});
+ h.addEventListener('squeezeend',()=>{if(held===h)held=null})}
+const was={};
+let snap=false;
+function photo(){snap=true}
+$('pic').onclick=photo;
+function filmFrame(vr,view){
+ for(const h of hands){const u=h.userData,b=u.src&&u.src.gamepad&&u.src.gamepad.buttons[4];
+  if(b){if(b.pressed&&!was[u.side])(u.side==='left'?record:flip)();was[u.side]=b.pressed}
+  const c=u.src&&u.src.gamepad&&u.src.gamepad.buttons[5];if(c){const k=u.side+5;if(c.pressed&&!was[k])(u.side==='left'?photo:()=>choose((map+1)%3))();was[k]=c.pressed}}
+ if(!vr){view.getWorldPosition(prop.position);view.getWorldQuaternion(prop.quaternion);prop.translateX(.55);prop.translateY(-.3);prop.translateZ(-1)}
+ else if(held){held.getWorldPosition(prop.position);held.getWorldQuaternion(prop.quaternion)}
+ prop.updateMatrixWorld();
+ if(vr){lens.position.copy(prop.position);lens.quaternion.copy(prop.quaternion);if(selfie)lens.rotateY(Math.PI);lens.translateZ(-.12)}
+ else{view.getWorldPosition(lens.position);view.getWorldQuaternion(lens.quaternion);if(selfie){lens.translateZ(-2);lens.rotateY(Math.PI)}}
+ body.position.set(head.x,head.y-.55,head.z);face.position.copy(head);view.getWorldQuaternion(face.quaternion);
+ body.visible=face.visible=vr||selfie;prop.visible=false;film.render(scene,lens);prop.visible=true;shot.needsUpdate=true;
+ if(snap){snap=false;const a=$('savepic');a.href=film.domElement.toDataURL('image/png');a.download='low-survival-1.png';a.hidden=false;$('thumb').src=a.href;$('thumb').hidden=false;thump(.3)}
+ body.visible=face.visible=false}
+// player monkey: teal fur, big ears, goggles, curly tail
+const fur=mat(0x2bb3a3,0x0a2a26),skin=mat(0xffe3bd,0x3a3020),gold=mat(0xffc93c,0x4a3500),dark=mat(0x14141c);
+const body=new THREE.Group(),face=new THREE.Group();scene.add(body,face);
+ball(.27,fur,0,0,0,body);ball(.18,skin,0,-.03,-.13,body);
+const tail=new THREE.Mesh(new THREE.TorusGeometry(.17,.035,8,20,4.8),fur);tail.position.set(0,-.2,.32);tail.rotation.y=Math.PI/2;body.add(tail);
+ball(.2,fur,0,0,0,face);ball(.13,skin,0,-.05,-.11,face);
+for(const x of [-1,1]){ball(.11,fur,x*.23,.04,0,face);ball(.06,skin,x*.24,.04,-.07,face);
+ ball(.065,gold,x*.075,.05,-.18,face);ball(.04,dark,x*.075,.05,-.23,face)}
+box(.06,.22,.12,gold,0,.22,0,face);
+for(const h of hands){ball(.075,fur,0,0,0,h);for(let i=-1;i<2;i++)ball(.028,skin,i*.045,0,-.08,h)}
+body.visible=face.visible=false;
+prop.position.set(.6,1.1,4.2);
+// multiplayer: the host relays everything
+let peer=null,guest=false,round=0,seen=-1,tick=0;const peers=new Map(),avatars=new Map();
+function avatar(id){let a=avatars.get(id);if(!a){a=[body.clone(),face.clone(),new THREE.Group(),new THREE.Group()];
+ a[0].visible=a[1].visible=true;for(const h of a.slice(2))ball(.08,fur,0,0,0,h);a.forEach(o=>scene.add(o));avatars.set(id,a)}return a}
+function show(id,q){const [b,h,l,r]=avatar(id);h.position.fromArray(q.h);h.rotation.y=q.y;b.position.set(q.h[0],q.h[1]-.55,q.h[2]);b.rotation.y=q.y;
+ l.position.fromArray(q.l);r.position.fromArray(q.r)}
+function drop(id){peers.delete(id);(avatars.get(id)||[]).forEach(o=>scene.remove(o));avatars.delete(id)}
+function me(){const q=new V(),e=new THREE.Euler().setFromQuaternion((ren.xr.isPresenting?ren.xr.getCamera(cam):cam).getWorldQuaternion(new THREE.Quaternion()),'YXZ');
+ const at=o=>o.getWorldPosition(q).toArray();
+ return{h:head.toArray(),y:e.y,p:p.toArray(),f:f.toArray(),l:at(hands[0]),r:at(hands[1])}}
+function net(dt){if(!peer||(tick-=dt)>0)return;tick=.06;
+ if(guest){const c=peers.get('host');if(c&&c.open)c.send(me());return}
+ const players={host:me()};for(const [id,c] of peers)if(c.data)players[id]=c.data;
+ const state={players,round,map,got,over,msg:$('msg').textContent,foes:foes.map(([m])=>[m.position.x,m.position.z,m.rotation.y]),fuses:fuses.map(o=>o.visible)};
+ for(const c of peers.values())if(c.open)c.send(state)}
+function receive(s){
+ if(s.round!==seen){seen=s.round;build(s.map);rig.position.set(Math.random()*3-1.5,0,5);vel.set(0,0,0)}
+ got=s.got;over=s.over;if($('msg').textContent!==s.msg)say(s.msg);
+ s.foes.forEach(([x,z,y],i)=>{const m=foes[i][0];m.position.x=x;m.position.z=z;m.rotation.y=y});
+ s.fuses.forEach((v,i)=>fuses[i].visible=v);
+ for(const id in s.players)if(id!==peer.id)show(id,s.players[id]);
+ for(const id of [...avatars.keys()])if(!s.players[id])drop(id)}
+const ID='lowsurvival1-';
+function fail(){say('Could not connect. Check the code, or play from your HTTPS host.')}
+$('host').onclick=()=>{if(peer)return;if(!window.Peer)return fail();const code=Math.random().toString(36).slice(2,7).toUpperCase();
+ peer=new Peer(ID+code);peer.on('error',fail);peer.on('open',()=>$('room').textContent='Room '+code);
+ peer.on('connection',c=>{if(peers.size>=5){c.on('open',()=>c.close());return}
+  peers.set(c.peer,c);c.on('data',q=>{c.data=q;show(c.peer,q)});c.on('close',()=>drop(c.peer))})};
+$('join').onclick=()=>{const code=$('code').value.trim().toUpperCase();if(peer||!code)return;if(!window.Peer)return fail();
+ peer=new Peer();peer.on('error',fail);peer.on('open',()=>{const c=peer.connect(ID+code);
+  c.on('open',()=>{guest=true;peers.set('host',c);$('room').textContent='Joined '+code});c.on('data',receive);
+  c.on('close',()=>{say('The host left. Reload to play again.')})})};
+const clock=new THREE.Clock(),head=new V(),p=new V(),d=new V(),f=new V();
+ren.setAnimationLoop(()=>{
+ const dt=Math.min(clock.getDelta(),.05),vr=ren.xr.isPresenting;
+ if(!over){
+  if(vr){
+   const push=new V();let n=0;
+   for(const h of hands){const u=h.userData;if(!u.src)continue;
+    scene.updateMatrixWorld();h.getWorldPosition(p);
+    const touch=p.y<.3||Math.abs(p.x)>6.7||Math.abs(p.z)>6.7||crates.some(([cx,cz])=>p.y<1.55&&Math.abs(p.x-cx)<.75&&Math.abs(p.z-cz)<.75);
+    if(touch&&u.last){d.copy(h.position).sub(u.last).applyQuaternion(rig.quaternion);if(d.length()<.2){push.sub(d);n++}}
+    u.last=h.position.clone();
+    const x=u.side==='right'&&u.src.gamepad?u.src.gamepad.axes[2]||0:null;
+    if(x!==null){if(Math.abs(x)>.7&&!turned){
+      const c=ren.xr.getCamera(cam);c.getWorldPosition(head);
+      const a=-Math.sign(x)*Math.PI/6;rig.position.sub(head).applyAxisAngle(new V(0,1,0),a).add(head);rig.rotation.y+=a;turned=true}
+     else if(Math.abs(x)<.3)turned=false}}
+   if(n){push.multiplyScalar(1.4/n);rig.position.add(push);d.copy(push).divideScalar(Math.max(dt,.008));vel.lerp(d,.5).clampLength(0,7)}
+   else{vel.y-=8*dt;rig.position.addScaledVector(vel,dt)}
+   if(rig.position.y<=0){rig.position.y=0;vel.y=Math.max(0,vel.y);const k=Math.exp(-4*dt);vel.x*=k;vel.z*=k}
+   rig.position.y=Math.min(rig.position.y,2.5);
+  }else{
+   cam.position.set(0,1.6,0);cam.rotation.set(pitch,0,0,'YXZ');rig.rotation.y=yaw;
+   const fw=(keys.KeyW||keys.ArrowUp|0)-(keys.KeyS||keys.ArrowDown|0),sd=(keys.KeyD||keys.ArrowRight|0)-(keys.KeyA||keys.ArrowLeft|0);
+   d.set(sd,0,-fw).normalize().applyQuaternion(rig.quaternion);rig.position.addScaledVector(d,3*dt);
+  }
+  rig.position.x=Math.max(-6.5,Math.min(6.5,rig.position.x));rig.position.z=Math.max(-6.5,Math.min(6.5,rig.position.z));
+  const view=vr?ren.xr.getCamera(cam):cam;scene.updateMatrixWorld();view.getWorldPosition(head);
+  spot.getWorldPosition(p);spot.target.getWorldPosition(f).sub(p).normalize();
+  const mine={h:head.toArray(),p:p.toArray(),f:f.toArray()};
+  const all=[mine,...[...peers.values()].map(q=>q.data).filter(Boolean)];
+  let near=99;for(const [m] of foes)near=Math.min(near,Math.hypot(head.x-m.position.x,head.z-m.position.z));
+  if(!guest){
+   for(const o of fuses)if(o.visible&&all.some(q=>Math.hypot(q.h[0]-o.position.x,q.h[2]-o.position.z)<.9)){o.visible=false;got++;thump(.6);
+    say(got<3?`Fuses ${got} of 3. They are getting faster.`:'Power restored. Get to the orange door!')}
+   grace-=dt;
+   for(const [m,speed,,,,mid] of foes){
+    const lit=all.some(q=>{d.copy(m.position);d.y+=mid;d.x-=q.p[0];d.y-=q.p[1];d.z-=q.p[2];
+     return d.length()<10&&d.normalize().dot(new V().fromArray(q.f))>.91});
+    let t=null,best=99;for(const q of all){const k=Math.hypot(q.h[0]-m.position.x,q.h[2]-m.position.z);if(k<best){best=k;t=q.h}}
+    d.set(t[0]-m.position.x,0,t[2]-m.position.z);
+    if(!lit&&grace<0)m.position.addScaledVector(d.normalize(),(speed+got*.2)*dt);
+    m.rotation.y=Math.atan2(t[0]-m.position.x,t[2]-m.position.z);
+    if(best<.8&&grace<0&&!over){over=true;say('A monkey got caught. The host can restart.')}
+   }
+   if(got===3&&all.some(q=>q.h[2]<-5.9&&Math.abs(q.h[0])<1)){over=true;say('Your team escaped! The host can restart.')}
+  }
+  beat-=dt;if(beat<0){thump(Math.max(0,.7-near*.07));beat=.3+near*.1}
+
+ }
+ fuses.forEach(o=>o.rotation.y+=dt);
+ net(dt);
+ filmFrame(vr,vr?ren.xr.getCamera(cam):cam);
+ ren.render(scene,cam);
+});
+aim(cam);choose(0);
+maps.forEach((m,i)=>$('m'+i).onclick=()=>choose(i));
+</script>
+</body>
+</html>
